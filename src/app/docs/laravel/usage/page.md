@@ -44,7 +44,7 @@ $personalMailbox = Imap::mailbox('personal');
 
 ### Creating Dynamic Mailboxes
 
-You may create mailboxes dynamically without adding them to your configuration:
+You may register a mailbox for the current request or queued job without adding it to your configuration.
 
 ```php
 use DirectoryTree\ImapEngine\Laravel\Facades\Imap;
@@ -60,6 +60,41 @@ Imap::register('temporary', [
 
 // Access the dynamically registered mailbox
 $mailbox = Imap::mailbox('temporary');
+```
+
+### Registering a Mailbox for Every Request and Job
+
+Mailboxes defined in [`config/imap.php`](/docs/laravel/installation#configuration) are available in every request and queued job.
+
+If you need to register a mailbox programmatically, add a `resolving()` callback in `AppServiceProvider::register()`. This example reads the support account's credentials from `config/services.php`.
+
+```php
+use DirectoryTree\ImapEngine\Laravel\ImapManager;
+use Illuminate\Support\ServiceProvider;
+
+class AppServiceProvider extends ServiceProvider
+{
+    public function register(): void
+    {
+        $this->app->resolving(ImapManager::class, function (ImapManager $manager) {
+            $manager->register('support', [
+                'host' => 'imap.example.com',
+                'username' => config('services.support.username'),
+                'password' => config('services.support.password'),
+            ]);
+        });
+    }
+}
+```
+
+A worker may boot your application once and handle many requests or jobs. If you currently call `Imap::register()` in `boot()`, move that registration into the callback. Laravel runs it each time it creates an `ImapManager`.
+
+You can now access the mailbox in any request or job.
+
+```php
+use DirectoryTree\ImapEngine\Laravel\Facades\Imap;
+
+$mailbox = Imap::mailbox('support');
 ```
 
 ## Monitoring Mailboxes
