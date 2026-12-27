@@ -55,11 +55,9 @@ foreach ($mbox->messages() as $message) {
     // Get the raw contents of the message:
     $raw = (string) $message;
 
-    // Check if the message has a body:
-    if ($message->hasBody()) {
-        // Retrieve the message body.
-        $body = $message->body();
-    }
+    // Retrieve the plain text and HTML versions of the message.
+    $text = $message->text();
+    $html = $message->html();
 
     // Retrieve headers (if available):
     $headers = $message->headers();

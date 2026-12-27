@@ -25,12 +25,6 @@ If connecting fails, an `ImapConnectionException` exception is thrown.
 
 If authentication fails, an `ImapCommandException` exception is thrown.
 
-The `connection()` method also establishes the connection if it has not already been opened:
-
-```php
-$connection = $mailbox->connection();
-```
-
 ```php
 use DirectoryTree\ImapEngine\Mailbox;
 use DirectoryTree\ImapEngine\Exceptions\ImapCommandException;
@@ -85,13 +79,16 @@ If your Laravel job carries a `Mailbox`, implement `ShouldBeEncrypted` because t
 
 ## Accessing the Underlying Connection
 
-If you need low-level access to the active connection, you can retrieve it via `connection()`:
+You can access the underlying IMAP connection using `connection()`. If the mailbox isn't connected yet, ImapEngine connects automatically.
+
+For example, you can select the inbox and fetch the flags and sizes of two messages by UID.
 
 ```php
 use DirectoryTree\ImapEngine\Enums\ImapFetchIdentifier;
 
 // DirectoryTree\ImapEngine\Connection\ImapConnection
 $connection = $mailbox->connection();
+$connection->select('INBOX');
 
 $responses = $connection->fetch(
     ['FLAGS', 'RFC822.SIZE'],

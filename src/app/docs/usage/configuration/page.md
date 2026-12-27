@@ -112,10 +112,10 @@ $mailbox = new Mailbox([
 | `port`           | int    | The port number to connect to                                      |
 | `host`           | string | The hostname of the IMAP server                                    |
 | `timeout`        | int    | Connection timeout in seconds                                      |
-| `debug`          | bool|string | Enable debug logging, file logging, or a custom logger class       |
+| `debug`          | bool\|string | Enable debug logging, file logging, or a custom logger class       |
 | `username`       | string | Your IMAP username                                                 |
 | `password`       | string | Your IMAP password or OAuth token                                  |
-| `encryption`     | string|null | Encryption method ('ssl', 'starttls', or `null` for no encryption) |
+| `encryption`     | string\|null | Encryption method ('ssl', 'starttls', or `null` for no encryption) |
 | `validate_cert`  | bool   | Whether to validate SSL certificates                               |
 | `authentication` | string | Authentication method ('plain' or 'oauth')                         |
 | `proxy`          | array  | Proxy configuration options                                        |
@@ -134,7 +134,7 @@ $mailbox = new Mailbox([
 ]);
 ```
 
-Set `validate_cert` to `false` only when connecting to a server with a self-signed or otherwise untrusted certificate that you explicitly trust.
+By default, `validate_cert` is enabled so PHP verifies the server's certificate and hostname.
 
 ## Debugging
 

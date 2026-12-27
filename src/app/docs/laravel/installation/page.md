@@ -8,10 +8,8 @@ nextjs:
 
 ## Requirements
 
-The ImapEngine Laravel package requires:
-
-- PHP 8.1 or higher
-- Laravel 10.0 or higher
+- Laravel 12 with PHP 8.2 or later
+- Laravel 13 with PHP 8.3 or later
 
 ## Installation
 

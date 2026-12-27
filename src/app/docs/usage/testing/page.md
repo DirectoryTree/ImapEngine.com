@@ -70,12 +70,14 @@ $inbox->addMessage(
 `FakeMessage` also accepts an explicit message size and body structure when your code needs to exercise those paths:
 
 ```php
+use DirectoryTree\ImapEngine\BodyStructureCollection;
+
 $message = new FakeMessage(
     uid: 3,
     flags: ['\\Flagged'],
     contents: "From: sender@example.com\r\nSubject: Report\r\n\r\nAttached.",
     size: 1024,
-    bodyStructure: $bodyStructure,
+    bodyStructure: new BodyStructureCollection,
 );
 ```
 
@@ -175,7 +177,8 @@ Fake folders can be created, mutated, and inspected entirely in memory:
 ```php
 $mailbox = new FakeMailbox(folders: [new FakeFolder('INBOX')]);
 
-$archive = $mailbox->folders()->create('Archive');
+$folders = $mailbox->folders();
+$archive = $folders->create('Archive');
 
 $archive
     ->setFlags(['\\HasNoChildren'])
@@ -185,7 +188,7 @@ $archive
         contents: "From: sender@example.com\r\nSubject: Archived Email\r\n\r\nThis is an archived email.",
     ));
 
-expect($mailbox->folders()->find('Archive'))->not->toBeNull();
+expect($folders->find('Archive'))->toBe($archive);
 expect($archive->messages()->get())->toHaveCount(1);
 expect($archive->quota())->toHaveKey('Archive');
 ```
@@ -210,7 +213,7 @@ expect($query->oldest()->uids()->all())->toBe([1, 2]);
 expect($query->lazy(1)->first()->uid())->toBe(1);
 expect($query->find(2)->subject())->toBe('Second Email');
 expect($query->append("Subject: Third Email\r\n\r\nThird email content."))->toBe(3);
-expect($query->paginate(perPage: 2))->toHaveCount(2);
+expect($query->paginate(perPage: 2, page: 1)->items())->toHaveCount(2);
 
 $query->destroy(2);
 
