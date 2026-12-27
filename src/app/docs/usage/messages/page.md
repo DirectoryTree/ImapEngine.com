@@ -24,11 +24,78 @@ While the `since()` method accepts a datetime instance, it does not filter
 by time -- only by date. [IMAP does not support time-based filtering](https://datatracker.ietf.org/doc/html/rfc9051#section-6.4.4-15.43).
 {% /callout %}
 
+#### Common Search Helpers
+
+ImapEngine includes helpers for the common IMAP search criteria:
+
+```php
+// Search by sender, recipient, subject, or message body text.
+$messages = $inbox->messages()
+    ->from('sender@example.com')
+    ->to('recipient@example.com')
+    ->subject('Invoice')
+    ->body('payment due')
+    ->get();
+
+// Search by Message-ID. Angle brackets are optional.
+$messages = $inbox->messages()
+    ->messageId('<message-id@example.com>')
+    ->get();
+
+// Search by UID, UID list, or UID range.
+$messages = $inbox->messages()->uid(123)->get();
+$messages = $inbox->messages()->uid([123, 124, 125])->get();
+$messages = $inbox->messages()->uid(123, INF)->get();
+```
+
+You may also search by standard IMAP message state and keywords:
+
+```php
+$unread = $inbox->messages()->unseen()->get();
+$read = $inbox->messages()->seen()->get();
+$flagged = $inbox->messages()->flagged()->get();
+$unflagged = $inbox->messages()->unflagged()->get();
+$answered = $inbox->messages()->answered()->get();
+$unanswered = $inbox->messages()->unanswered()->get();
+$deleted = $inbox->messages()->deleted()->get();
+$undeleted = $inbox->messages()->undeleted()->get();
+$drafts = $inbox->messages()->draft()->get();
+$recent = $inbox->messages()->recent()->get();
+$new = $inbox->messages()->new()->get();
+$old = $inbox->messages()->old()->get();
+$keyword = $inbox->messages()->keyword('$Forwarded')->get();
+$notKeyword = $inbox->messages()->unkeyword('$Junk')->get();
+```
+
+Date helpers are available for both received dates and sent dates:
+
+```php
+// Received date helpers.
+$messages = $inbox->messages()->on('2026-07-07')->get();
+$messages = $inbox->messages()->since(Carbon::now()->subWeek())->get();
+$messages = $inbox->messages()->before('2026-08-01')->get();
+
+// Sent date helpers.
+$messages = $inbox->messages()->sentOn('2026-07-07')->get();
+$messages = $inbox->messages()->sentSince(Carbon::now()->subWeek())->get();
+$messages = $inbox->messages()->sentBefore('2026-08-01')->get();
+```
+
 If a method doesn't exist for a specific search criteria, you may use the `where()` method to add custom criteria:
 
 ```php
 $messages = $inbox->messages()
     ->where('CRITERIA', 'value')
+    ->get();
+```
+
+You may group criteria with closures and use `orWhere()` or `whereNot()` for more complex searches:
+
+```php
+$messages = $inbox->messages()
+    ->where(fn ($query) => $query->from('boss@example.com')->unseen())
+    ->orWhere(fn ($query) => $query->flagged()->subject('Important'))
+    ->whereNot('DELETED')
     ->get();
 ```
 
@@ -51,6 +118,40 @@ $messages = $inbox->messages()
 ```
 
 The `larger()` and `smaller()` methods only filter the results. To retrieve the size of each matching message, add `withSize()` to your query.
+
+#### Checking for Matches
+
+Use `exists()` or `doesntExist()` to check whether any messages match the search. Both return a boolean without fetching message data.
+
+```php
+$hasUnread = $inbox->messages()->unseen()->exists();
+$hasNoDrafts = $inbox->messages()->draft()->doesntExist();
+```
+
+#### Retrieving UIDs
+
+Use `uids()` to get an `Illuminate\Support\Collection` of integer UIDs without fetching the messages. It uses the same search criteria, order, and page limit as `get()`.
+
+```php
+$uids = $inbox->messages()->unseen()->oldest()->uids();
+
+$newUids = $uids->diff($importedUids);
+```
+
+Call `all()` on the collection when you need a PHP array.
+
+#### Retrieving Exactly One Match
+
+Use `sole()` when you expect exactly one message to match the search.
+
+```php
+$message = $inbox->messages()
+    ->messageId('<message-id@example.com>')
+    ->withHeaders()
+    ->sole();
+```
+
+`sole()` checks the full search regardless of pagination. It throws `Illuminate\Support\ItemNotFoundException` if no message matches and `Illuminate\Support\MultipleItemsFoundException` if it finds a second match.
 
 #### Fetching Additional Message Data
 
@@ -114,6 +215,26 @@ $messages = $inbox->messages()
 Fetching body structure is much more efficient than fetching the full message body when you only need to inspect the message's MIME structure, parts, or attachments metadata without downloading the actual content.
 {% /callout %}
 
+**Unread Fetching:**
+
+When fetching headers or body content, ImapEngine uses `BODY.PEEK[...]` by default so messages remain unread. Call `markAsRead()` when you want the fetch itself to mark messages as seen, or `leaveUnread()` to make that intent explicit:
+
+```php
+// Default behavior: fetch content without marking messages as read.
+$messages = $inbox->messages()
+    ->leaveUnread()
+    ->withHeaders()
+    ->withBody()
+    ->get();
+
+// Fetch content and mark messages as read on the server.
+$messages = $inbox->messages()
+    ->markAsRead()
+    ->withHeaders()
+    ->withBody()
+    ->get();
+```
+
 #### Server-Side Sorting
 
 ImapEngine supports server-side sorting using the [RFC 5256 SORT extension](https://datatracker.ietf.org/doc/html/rfc5256). This allows you to sort messages directly on the IMAP server, which is more efficient than fetching all messages and sorting them locally.
@@ -175,18 +296,32 @@ Server-side sorting requires the IMAP server to support the SORT capability (RFC
 
 #### Message Pagination
 
-You may paginate messages using the `paginate()` method. This method accepts the number of messages to display per page:
-
-{% callout type="warning" title="Important" %}
-IMAP does not support native pagination as you would typically expect like a SQL database. Instead,
-ImapEngine retrieves all UID's from the selected folder, takes the slice of the UID's  that
-corresponds to the current page, and fetches the requested email message parts specifically for those UID's.
-{% /callout %}
+Use `paginate()` when you need numbered pages and a total message count. ImapEngine finds the matching UIDs, selects the requested page, and fetches message data for that page.
 
 ```php
-// Paginate messages with 10 messages per page.
-$paginatedMessages = $inbox->messages()->paginate(10);
+$page = $inbox->messages()->paginate(perPage: 10, page: 2);
 ```
+
+#### Cursor Pagination
+
+Use `cursorPaginate()` when you need to scan a folder or resume a scan in a later request or queued job. Choose `oldest()` or `newest()` to control the UID order. Server-side `sortBy()` is unavailable for cursor pagination.
+
+```php
+$query = $inbox->messages()->unseen()->oldest()->withHeaders();
+$cursor = null;
+
+do {
+    $page = $query->cursorPaginate(perPage: 100, cursor: $cursor);
+
+    foreach ($page->items() as $message) {
+        // Process the message.
+    }
+} while ($cursor = $page->nextCursor());
+```
+
+Pass the `Cursor` object directly to the next call or use `$cursor->encode()` to store it as a string. Use the same mailbox, folder, filters, and order when resuming. Restart the scan if the server changes the folder's `UIDVALIDITY`.
+
+The first page establishes an upper UID for the scan. Messages arriving later are picked up by a new scan. If messages disappear before the page is fetched, `items()` may be empty while `nextCursor()` still has a value. Continue until `nextCursor()` returns `null`.
 
 #### Message Chunking
 
@@ -209,6 +344,18 @@ use DirectoryTree\ImapEngine\Message;
 $inbox->messages()->each(function (Message $message) {
     // Do something with the message.
 }, chunkSize: 20);
+```
+
+#### Lazy Iteration
+
+Use `lazy()` to iterate through a large set of messages with `foreach` or compose the results with collection methods such as `filter()` and `take()`. It returns an `Illuminate\Support\LazyCollection`. ImapEngine looks up the matching UIDs when you start iterating and fetches message data in batches as needed.
+
+```php
+$messages = $inbox->messages()->oldest()->withHeaders()->lazy(chunkSize: 100);
+
+foreach ($messages as $message) {
+    // Process the message.
+}
 ```
 
 #### Finding a Specific Message
@@ -584,8 +731,11 @@ You can fetch attachments on-demand using the message's body structure, which is
 $attachments = $message->attachments(fetch: true);
 
 foreach ($attachments as $attachment) {
-    // Performs a `FETCH` request for the attachment's content
-    $contents = $attachment->contents(); 
+    // Performs a `FETCH` request for the attachment's content.
+    $contents = $attachment->contents();
+
+    // Save the attachment using a filename generated by your application.
+    $attachment->save('/path/to/'.bin2hex(random_bytes(16)));
 }
 ```
 
@@ -595,7 +745,10 @@ For each attachment, you may access the following properties:
 - `$attachment->contents(): string`: Retrieve the attachment's contents.
 - `$attachment->contentId(): string|null`: Retrieve the attachment's content ID (cid).
 - `$attachment->contentType(): string`: Retrieve the attachment's content type.
+- `$attachment->contentDisposition(): string|null`: Retrieve the attachment's content disposition.
 - `$attachment->contentStream(): StreamInterface`: Retrieve the attachment's contents as a stream.
+- `$attachment->extension(): string|null`: Guess the attachment extension from the filename or content type.
+- `$attachment->save($path): false|int`: Save the attachment contents to disk.
 
 {% callout type="warning" title="Important" %}
 The attachment's content type is determined by the `Content-Type` header provided in the email, and may not always be accurate.
@@ -757,7 +910,6 @@ foreach ($message->attachments() as $attachment) {
 
     // Get the attachment's contents.
     $attachment->contents();
-
 
     // Get the attachment's extension.
     $extension = $attachment->extension();

@@ -71,14 +71,33 @@ $mailbox->disconnect();
 
 This logs out and disconnects from the server.
 
+## Serializing a Mailbox
+
+A serialized `Mailbox` contains its configuration. After restoring it, ImapEngine opens a fresh connection on first use.
+
+If your Laravel job carries a `Mailbox`, implement `ShouldBeEncrypted` because the serialized configuration can include credentials. See [processing messages in queued jobs](/docs/laravel/usage#processing-messages-in-queued-jobs).
+
 ## Accessing the Underlying Connection
 
-If you need low-level access to the active connection, you can retrieve it via `connection()`:
+You can access the underlying IMAP connection using `connection()`. If the mailbox isn't connected yet, ImapEngine connects automatically.
+
+For example, you can select the inbox and fetch the flags and sizes of two messages by UID.
 
 ```php
+use DirectoryTree\ImapEngine\Enums\ImapFetchIdentifier;
+
 // DirectoryTree\ImapEngine\Connection\ImapConnection
 $connection = $mailbox->connection();
+$connection->select('INBOX');
+
+$responses = $connection->fetch(
+    ['FLAGS', 'RFC822.SIZE'],
+    [123, 124],
+    identifier: ImapFetchIdentifier::Uid,
+);
 ```
+
+Most applications should prefer the higher-level mailbox, folder, and message APIs. Use the underlying connection when you need to send IMAP commands that are not covered by those APIs.
 
 ## Retrieving Supported Capabilities
 
