@@ -50,7 +50,7 @@ $messages = $inbox->messages()
     ->get();
 ```
 
-This is useful for finding large emails that may contain attachments, or for filtering out small notification emails.
+The `larger()` and `smaller()` methods only filter the results. To retrieve the size of each matching message, add `withSize()` to your query.
 
 #### Fetching Additional Message Data
 
@@ -61,6 +61,21 @@ To fetch additional message data, you have to enable it explicitly by calling on
 **Message Flags:**
 
 Use `withFlags()` to retrieve flags, or `withoutFlags()` to omit them.
+
+**Message Size:**
+
+Use `withSize()` to fetch each message's size in bytes (`RFC822.SIZE`), or `withoutSize()` to skip it.
+
+```php
+$messages = $inbox->messages()
+    ->larger(1024 * 1024)
+    ->withSize()
+    ->get();
+
+foreach ($messages as $message) {
+    echo $message->size()." bytes\n";
+}
+```
 
 **Message Body:**
 
@@ -258,6 +273,7 @@ To conveniently work with headers, the `Message` class includes several methods 
 
 **Metadata**
 
+- `$message->size(): int|null`: Retrieve the message size in bytes. Returns `null` if the size wasn't fetched.
 - `$message->subject(): string|null`: Retrieve the subject of the message.
 - `$message->date(): Carbon|null`: Retrieve the message's date as a Carbon instance (if available).
 - `$message->messageId(): ?string|null`: Retrieves the Message-ID header (globally unique identifier for the message).
